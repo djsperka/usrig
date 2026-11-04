@@ -49,6 +49,10 @@ var fixSaveDataName$ := "F:\\Experiments\\fixation\\fixdata.mat";
 
 ' Window handles and channel numbers
 var XChannel%,YChannel%;		' Channel number assigned to eye x and y
+var PupilChannel%;
+var XChannelPurkinje%;
+var YChannelPurkinje%;
+var PupilChannelPurkinje%;
 var keyboardChannel%:=31;       'this is the number of the keyboard channel
 var TriggerChannel%;			' Channel number assigned to vsg trigger input (i.e. trigger sent by vsg)
 var ReadyChannel%;			' channel number for VSG ready pulse signal
@@ -152,13 +156,19 @@ endif
 ' Assign channel numbers for eye X,Y and trigger. 
 XChannel% := 21;
 YChannel% := 22;
-TriggerChannel% := 23;
-ReadyChannel% := 24;
-TriggerSlaveChannel% := 25;
-ReadySlaveChannel% := 26;
-UtilityChannel% := 27;
-ExcludedChans%[0] := 21;  'XChannel is lowest non-electrode channel used by this function
-ExcludedChans%[1] := 27;  'UtilityChannel% is highest non-electrode channel used by this function
+PupilChannel% := 23;
+TriggerChannel% := 24;
+ReadyChannel% := 25;
+TriggerSlaveChannel% := 26;
+ReadySlaveChannel% := 27;
+UtilityChannel% := 28;
+
+XChannelPurkinje% := 32;
+YChannelPurkinje% := 33;
+PupilChannelPurkinje% := 34;
+
+ExcludedChans%[0] := 21;  'XChannel% is lowest non-electrode channel used by this function
+ExcludedChans%[1] := 34;  'PupilChannelPurkinje% is highest non-electrode channel used by this function
 
 
 CreateSampleConfiguration();
@@ -302,12 +312,15 @@ func IdleProcessing%()
     endif
     
 
-	xEye := ChanMeasure(XChannel%,2,tNow-.006,tNow-.001)*DegreesPerVoltX;
-	yEye := ChanMeasure(YChannel%,2,tNow-.006,tNow-.001)*DegreesPerVoltY;
+	if tNow > .006 then
+        GetAllFixationPosition(DataWindow%,XChannel%,YChannel%,XChannelPurkinje%,YChannelPurkinje%,tNow);
+    endif
+    
 
 	' Don't update display every time....
 	if tNow-tLastUpdate > .005 then
-		View(XYWindow%).XYAddData(1,xEye,yEye);
+		UpdateFixationDisplay(XYWindow%);
+        'View(XYWindow%).XYAddData(1,xEye,yEye);
 		tLastUpdate := tNow;
 	endif
     
@@ -706,10 +719,46 @@ proc CreateSampleConfiguration()
     
     '----Analog, non-spiking electrode recording conditions
 	'EYE COIL CHANNELS. Last # is sampling freq in Hz. 
-	SampleWaveform(XChannel%, GetEyeXPort%(), 1000);
-	SampleTitle$(XChannel%,EyeXPortLabel$);
-	SampleWaveform(YChannel%, GetEyeYPort%(), 1000);
-	SampleTitle$(YChannel%,EyeYPortLabel$);
+	'SampleWaveform(XChannel%, GetEyeXPort%(), 1000);
+	'SampleTitle$(XChannel%,EyeXPortLabel$);
+	'SampleWaveform(YChannel%, GetEyeYPort%(), 1000);
+	'SampleTitle$(YChannel%,EyeYPortLabel$);
+    
+    
+    if EyeXPort% > -1 then  'don't set up eye channels unless we are looking at eye position
+        ' Set up eye X channel
+        SampleWaveform(XChannel%,GetEyeXPort%(),1000);
+        SampleTitle$(XChannel%,"Eye X");
+    endif;
+    
+    if EyeYPort% > -1 then  'don't set up eye channels unless we are looking at eye position
+        ' Set up eye Y channel 
+        SampleWaveform(YChannel%,GetEyeYPort%(),1000);
+        SampleTitle$(YChannel%,"Eye Y");
+    endif;
+    
+    if EyeXPortPurkinje% > -1 then  'don't set up eye channels unless we are looking at eye position
+        ' Set up eye X channel
+        SampleWaveform(XChannelPurkinje%,GetEyeXPortPurkinje%(),1000);
+        SampleTitle$(XChannelPurkinje%,"Eye X P");
+    endif;
+        
+    if EyeYPortPurkinje% > -1 then  'don't set up eye channels unless we are looking at eye position
+        ' Set up eye Y channel 
+        SampleWaveform(YChannelPurkinje%,GetEyeYPortPurkinje%(),1000);
+        SampleTitle$(YChannelPurkinje%,"Eye Y P");
+    endif;
+    
+     if PupilPort% > -1 then
+         SampleWaveform(PupilChannel%,PupilPort%,1000);       
+         SampleTitle$(PupilChannel%,PupilPortLabel$);
+    endif;   
+    
+    if PupilPortPurkinje% > -1 then
+        SampleWaveform(PupilChannelPurkinje%,PupilPortPurkinje%,1000);       
+        SampleTitle$(PupilChannelPurkinje%,PupilPortLabelPurkinje$);
+     endif;        
+    
     
     if UtilityPort% > -1 then
         SampleWaveform(UtilityChannel%,UtilityPort%,30000);
@@ -776,13 +825,24 @@ proc InitializeWindows()
 
 	'Open an XY view to display eye position
 	XYWindow% := FileNew(12);
+    iEyePosChannel% := 1;  'The primary eye position channel is #
 	XRange(-30,30);
 	YRange(-2,-30,30);
 	XYDrawMode(0,5,0);
 	WindowVisible(1);
 	Window(-0.550314,0.114416,41.5094,52.746);
-	XYColour(1,16);
-	XYSize(1,-1);
+	XYColour(iEyePosChannel%,16);  'Make this channel red
+	XYSize(iEyePosChannel%,-1);  'Only one point on this channel
+    
+    'Create a new channel in the XY view to show the ASL eye position
+    iEyePosASLChannel% := XYSetChan(0);
+    XYColour(iEyePosASLChannel%,8);  'Make this channel green
+	XYSize(iEyePosASLChannel%,-1);  'Only one point on this channel
+    
+    'Create a new channel in the XY view to show the Purkinje eye position
+    iEyePosPurkinjeChannel% := XYSetChan(0);
+    XYColour(iEyePosPurkinjeChannel%,32);  'Make this channel purplekinje
+	XYSize(iEyePosPurkinjeChannel%,-1);  'Only one point on this channel
 
 	'Calcuate the fixation window
 	var index%;
