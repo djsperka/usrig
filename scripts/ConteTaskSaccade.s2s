@@ -2572,6 +2572,16 @@ func Start%()
     'Set contrast changes
     nCh% := String2IntArray%(ctContChangeString$,contCh%[]);
     
+    'Check contrast changes against base contrasts to ensure we do not go out of the 0-100 range
+    for i% := 0 to nCont%-1 do
+        for j% := 0 to nCh%-1 do
+            if (cont%[i%] + contCh%[j%] > 100) or (cont%[i%] + contCh%[j%] < 0) then
+                message("Requested final contrast %d is outside of the 0-100 range!  Quitting!",cont%[i%] + contCh%[j%]);
+                printlog("Requested final contrast %d is outside of the 0-100 range!\n",cont%[i%] + contCh%[j%]);
+                halt;
+            endif
+        next
+    next
   
     
     'Set orientation/absence of distractors
